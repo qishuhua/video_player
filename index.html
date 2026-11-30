@@ -118,7 +118,7 @@
       <div class="frame" id="frame">
         <!-- 画面区域只显示视频与 SVG 轨迹，不覆盖播放控件。 -->
         <video id="video" preload="metadata" playsinline webkit-playsinline disablepictureinpicture></video>
-        <img id="overlay" class="overlay" alt="检测区域与轨迹叠加图层" draggable="false" />
+        <img id="overlay" class="overlay" style="display:none" alt="检测区域与轨迹叠加图层" draggable="false" />
         <button id="gestureLayer" class="gesture-layer" type="button"
                 aria-label="视频画面：单击唤出全屏控件，双击播放或暂停"></button>
       </div>
@@ -140,7 +140,7 @@
       </div>
     </div>
     <div class="controls">
-      <div class="controls-left">
+      <div class="controls-left" id="overlayControls" style="display:none">
         <label class="switch"><input type="checkbox" id="showOverlay" checked>显示轨迹</label>
         <label class="switch"><span style="color:var(--muted)">透明度</span><input type="range" id="opacity" min="0" max="100" value="100" step="5"></label>
       </div>
@@ -173,7 +173,7 @@
   function validUrl(value, optional = false) {
     const s = String(value || '').trim();
     if (!s && optional) return '';
-    if (!s) throw Error('必须填写 MP4 和 SVG URL');
+    if (!s) throw Error('必须填写视频 URL');
     let u;
     try { u = new URL(s); } catch { throw Error('URL 格式无效：' + s.slice(0, 90)); }
     if (u.protocol !== 'https:' && u.protocol !== 'http:') throw Error('仅允许 http/https URL');
@@ -184,6 +184,8 @@
     video.removeAttribute('src');
     video.removeAttribute('poster');
     overlay.removeAttribute('src');
+    overlay.style.display = 'none';
+    $('overlayControls').style.display = 'none';
     video.load();
     $('dimensions').textContent = '视频尺寸：—';
     frame.style.aspectRatio = '16 / 9';
@@ -194,7 +196,7 @@
   function loadSource(src, poster, svg) {
     reset();
     if (poster) video.poster = poster;
-    overlay.src = svg;
+    if (svg) overlay.src = svg;
     video.src = src;
     video.load();
   }
@@ -376,8 +378,14 @@
     if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(document.activeElement?.tagName)) return;
     if (e.code === 'Space' && !e.repeat) { e.preventDefault(); togglePlay(); }
   });
+  overlay.addEventListener('load', () => {
+    overlay.style.display = '';
+    $('overlayControls').style.display = '';
+  });
   overlay.addEventListener('error', () => {
-    message('轨迹加载失败，请刷新重试。', 'err');
+    overlay.style.display = 'none';
+    $('overlayControls').style.display = 'none';
+    console.warn('轨迹加载失败，继续播放视频。');
   });
   video.addEventListener('loadedmetadata', () => {
     if (video.videoWidth && video.videoHeight) {
@@ -393,7 +401,10 @@
   const query = new URLSearchParams(location.search);
   if (query.has('video')) {
     try {
-      loadSource(validUrl(query.get('video')), validUrl(query.get('image'), true), validUrl(query.get('overlay')));
+      let svg = '';
+      try { svg = validUrl(query.get('overlay'), true); }
+      catch (e) { console.warn('忽略无效轨迹地址：', e.message); }
+      loadSource(validUrl(query.get('video')), validUrl(query.get('image'), true), svg);
       if (query.get('autoplay') === '1') {
         // 浏览器普遍阻止有声自动播放，仅尝试静音自动播放。
         video.muted = true;
