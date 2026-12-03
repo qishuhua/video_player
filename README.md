@@ -1,18 +1,18 @@
 # video_player
 
-一个零构建依赖的**告警视频回放页面**。适用于从飞书告警卡片等入口跳转，在浏览器中播放 MP4 视频，并在视频上方叠加预先生成的 SVG 检测区域/轨迹图层。
+一个零构建依赖的**告警视频回放页面**。适用于从飞书告警卡片等入口跳转，在浏览器中播放 MP4 视频，并可在视频上方叠加预先生成的 SVG 检测区域/轨迹图层。
 
 项目当前只有一个 `index.html`，使用原生 HTML、CSS 和 JavaScript 实现，无需前端框架或后端服务即可部署页面。
 
 ## 功能
 
-- **URL 参数加载**：从链接传入视频地址、SVG 叠加图层及可选的封面图，不提供页面内地址输入框。
+- **URL 参数加载**：从链接传入视频地址，以及可选的 SVG 叠加图层和封面图，不提供页面内地址输入框。
 - **视频播放控制**：面向无音轨告警视频，普通模式下将「播放/暂停图标 → 进度条 → 当前时间/总时长 → 倍速 → 全屏图标」排列在视频下方同一行，不显示静音按钮或音量滑块，避免遮挡检测框和轨迹。
 - **倍速播放**：仅保留 0.5×、1×、2×、3×，默认 1×。
 - **SVG 图层叠加**：可显示/隐藏图层，按 0%～100% 调整透明度。
 - **全屏展示**：桌面浏览器优先使用原生全屏，鼠标移至底部唤出控制栏；手机始终采用 CSS 模拟全屏，保留视频、SVG 与网页手势控件在同一层级。手机单击画面唤出控制栏、双击播放/暂停；底部提供细小的触摸唤醒条，约 5 秒后自动隐藏控制栏。
 - **移动端适配**：响应式界面、`playsinline` 属性和安全区布局。透明原生按钮负责接收视频区域点击，避免依赖 `<video>` 的触摸事件；触屏优先保留网页内模拟全屏，不触发 iPhone 系统原生视频全屏。
-- **错误提示**：视频加载失败、SVG 加载失败、参数格式错误等情况会显示提示。
+- **错误提示**：视频加载失败或必填参数无效时会显示提示。未传 `overlay`、传入无效地址或 SVG 加载失败时，页面隐藏轨迹及其控件，不影响视频播放。
 
 > **范围说明：** 当前叠加层是通过 `<img>` 加载的**单张静态 SVG**，不会根据播放时间自动切换检测框或轨迹；也**不支持直接传入检测框 JSON**。如果需要逐帧/按时间戳的动态框，必须扩展前端绘制和时间同步逻辑。
 
@@ -36,7 +36,7 @@ python3 -m http.server 8080
 然后访问：
 
 ```text
-http://127.0.0.1:8080/?video=视频URL&overlay=SVG_URL
+http://127.0.0.1:8080/?video=https%3A%2F%2Fexample.com%2Falert.mp4
 ```
 
 也可以将 `index.html` 部署到 Nginx、对象存储静态网站或其他 HTTP(S) 静态文件服务。
@@ -46,13 +46,13 @@ http://127.0.0.1:8080/?video=视频URL&overlay=SVG_URL
 | 参数 | 必填 | 说明 |
 | --- | --- | --- |
 | `video` | 是 | MP4 视频 URL（仅允许 `http://` 或 `https://`） |
-| `overlay` | 是 | SVG 叠加图层 URL（仅允许 HTTP(S)） |
+| `overlay` | 否 | SVG 叠加图层 URL（仅允许 HTTP(S)）；省略则只播放视频 |
 | `image` | 否 | 视频封面图片 URL，用作 `poster` |
 | `autoplay` | 否 | 设为 `1` 时尝试**静音自动播放**，是否成功由浏览器策略决定 |
 
-> 未传入 `video` 时页面不会加载媒体；传入 `video` 但缺少或传错 `overlay` 会提示参数错误。各 URL 应整体进行 URL 编码，特别是包含对象存储预签名查询参数的链接。
+> 未传入 `video` 时页面不会加载媒体。`overlay` 缺省、地址无效或加载失败时，播放器只显示视频，不显示轨迹控件。各 URL 应整体进行 URL 编码，特别是包含对象存储预签名查询参数的链接。
 
-示例：
+带 SVG 的示例：
 
 ```text
 http://127.0.0.1:8080/?video=https%3A%2F%2Fexample.com%2Falert.mp4&overlay=https%3A%2F%2Fexample.com%2Foverlay.svg&image=https%3A%2F%2Fexample.com%2Fcover.jpg&autoplay=1
@@ -63,7 +63,8 @@ http://127.0.0.1:8080/?video=https%3A%2F%2Fexample.com%2Falert.mp4&overlay=https
 ```js
 const player = new URL("https://your-domain.example/player/");
 player.searchParams.set("video", "https://media.example/alert.mp4");
-player.searchParams.set("overlay", "https://media.example/overlay.svg");
+const overlayUrl = "https://media.example/overlay.svg"; // 没有轨迹时设为空字符串
+if (overlayUrl) player.searchParams.set("overlay", overlayUrl);
 player.searchParams.set("image", "https://media.example/cover.jpg"); // 可选
 player.searchParams.set("autoplay", "1"); // 可选
 
@@ -89,7 +90,7 @@ server {
 }
 ```
 
-访问 `http://<服务器地址>:8080/player/?video=...&overlay=...` 即可。
+访问 `http://<服务器地址>:8080/player/?video=...` 即可；有 SVG 时再加 `&overlay=...`。
 
 该页面只是播放器，不负责上传、转码、托管视频/SVG，也不会生成预签名 URL；这些任务应由外部业务服务完成。
 
@@ -132,7 +133,7 @@ video_player/
 - 透明 `<img>` 作为视频上层的 SVG 图层。
 - 使用 `URLSearchParams` 解析入口参数。
 - 不依赖 Node.js、第三方 JS 库或打包工具。
-- 浏览器必须能够访问视频和 SVG 的 HTTP(S) 地址。
+- 浏览器必须能够访问视频的 HTTP(S) 地址；若要显示轨迹，还需能访问 SVG 地址。
 
 ## 已知限制
 
